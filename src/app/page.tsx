@@ -23,7 +23,7 @@ const PROVIDERS: Provider[] = [
   { id: "cerebras", name: "Cerebras", base: "https://api.cerebras.ai/v1", models: ["llama-3.3-70b", "gpt-oss-120b"], hint: "cloud.cerebras.ai" },
   { id: "custom", name: "Custom OpenAI-compatible", base: "", models: ["default"], hint: "Your OpenAI-compatible API endpoint" }
 ];
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string };\ntype GitRepo = { id:number; full_name:string; name:string; private:boolean; default_branch:string };\ntype GitFile = { path:string; sha:string; size:number };
 const starterFiles = [
   { name: "src", type: "folder" }, { name: "app.tsx", type: "file" },
   { name: "package.json", type: "file" }, { name: "README.md", type: "file" }
@@ -59,7 +59,7 @@ export default function Home() {
   const [activeFile, setActiveFile] = useState("app.tsx");
   const [showTerminal, setShowTerminal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState("");\n  const [githubUser,setGithubUser]=useState<{login:string;avatar_url:string}|null>(null); const [repos,setRepos]=useState<GitRepo[]>([]); const [selectedRepo,setSelectedRepo]=useState<GitRepo|null>(null); const [repoTree,setRepoTree]=useState<GitFile[]>([]); const [fileDirty,setFileDirty]=useState(false); const [githubBusy,setGithubBusy]=useState(false); const [newRepoName,setNewRepoName]=useState(""); const [showNewRepo,setShowNewRepo]=useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const currentProvider = useMemo(() => PROVIDERS.find(p => p.id === providerId) ?? PROVIDERS[0], [providerId]);
 
@@ -121,9 +121,9 @@ export default function Home() {
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => { cancelled = true; };
   }, [providerId, settingsOpen, apiKey]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);\n  useEffect(() => { const p=new URLSearchParams(window.location.search); if(p.get("github")==="connected")setNotice("GitHub connected. Select a repository."); if(p.get("github")==="oauth_error")setNotice("GitHub OAuth failed. Check app configuration."); if(p.has("github"))window.history.replaceState({},"",window.location.pathname); void refreshGitHub(); }, []);
 
-  function toggleTheme() {
+  async function refreshGitHub(){try{const me=await fetch("/api/github/me");if(!me.ok)return;setGithubUser(await me.json());const q=await fetch("/api/github/repos");if(!q.ok)throw new Error("Could not load repositories.");setRepos(await q.json());}catch(e){setNotice(e instanceof Error?e.message:"GitHub connection failed.");}}\n  async function openRepository(repo:GitRepo){setGithubBusy(true);setSelectedRepo(repo);setActiveFile("");setCode("");setFileDirty(false);try{const q=await fetch(`/api/github/tree?repo=${encodeURIComponent(repo.full_name)}&branch=${encodeURIComponent(repo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not load repository.");setRepoTree(d.tree||[]);}catch(e){setNotice(e instanceof Error?e.message:"Could not open repository.");}finally{setGithubBusy(false);}}\n  async function openFile(file:GitFile){if(!selectedRepo)return;setGithubBusy(true);try{const q=await fetch(`/api/github/file?repo=${encodeURIComponent(selectedRepo.full_name)}&path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(selectedRepo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not open file.");setActiveFile(file.path);setCode(d.content);setFileDirty(false);}catch(e){setNotice(e instanceof Error?e.message:"Could not open file.");}finally{setGithubBusy(false);}}\n  async function saveActiveFile(){if(!selectedRepo||!activeFile||!fileDirty)return;setGithubBusy(true);try{const q=await fetch("/api/github/file",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:selectedRepo.full_name,path:activeFile,branch:selectedRepo.default_branch,content:code})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Save failed.");setFileDirty(false);setNotice("Saved and committed to GitHub.");}catch(e){setNotice(e instanceof Error?e.message:"Save failed.");}finally{setGithubBusy(false);}}\n  async function createRepository(){if(!newRepoName.trim())return;setGithubBusy(true);try{const q=await fetch("/api/github/repos",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:newRepoName,private:true})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Creation failed.");const repo:GitRepo=d;setRepos(x=>[repo,...x]);setShowNewRepo(false);setNewRepoName("");await openRepository(repo);}catch(e){setNotice(e instanceof Error?e.message:"Could not create repository.");}finally{setGithubBusy(false);}}\n  function toggleTheme() {
     setTheme(current => {
       const next = current === "light" ? "dark" : "light";
       localStorage.setItem("forge.theme", next);
@@ -152,7 +152,7 @@ export default function Home() {
     try {
       const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
       if (!base) throw new Error("Add your API endpoint in settings.");
-      const systemPrompt = "You are Forge, a precise software engineering assistant. Help users design, write, debug and explain code. Return complete usable code when asked. Be concise and practical.";
+      const systemPrompt = `You are Forge, an AI coding agent in a browser IDE. Active repository: ${selectedRepo?.full_name||"none"}. Active file: ${activeFile||"none"}.\nCurrent file contents:\n${activeFile?code:"(No file selected)"}\nWhen explicitly asked to modify the active file, return the COMPLETE replacement file in exactly one fenced code block with a language tag, followed by a concise summary. Forge applies that block to the central editor. Do not claim it is saved; the user must click Save.`;
       let endpoint = `${base}/chat/completions`;
       let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey.trim()}` };
       let body: Record<string, unknown>;
@@ -176,7 +176,7 @@ export default function Home() {
           ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("")
           : data?.choices?.[0]?.message?.content;
       if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
-      setMessages([...nextMessages, { role: "assistant", content: typeof answer === "string" ? answer : JSON.stringify(answer) }]);
+      const answerText=typeof answer==="string"?answer:JSON.stringify(answer); const match=answerText.match(/```[\\w.+-]*\\n([\\s\\S]*?)\\n```/); if(match&&selectedRepo&&activeFile){setCode(match[1]);setFileDirty(true);} setMessages([...nextMessages, { role: "assistant", content: answerText }]);
     } catch (error) {
       setMessages([...nextMessages, { role: "assistant", content: `I couldn't complete that request. ${error instanceof Error ? error.message : "Unknown error"}\n\nCheck your provider, model, API key and available quota in Settings.` }]);
     } finally { setBusy(false); }
@@ -194,7 +194,7 @@ export default function Home() {
               <button className="top-link" onClick={startWorkspace}><Code2 size={16}/> Workspace</button>
               <button className="icon-button" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}</button>
               <button className="icon-button" onClick={() => setSettingsOpen(true)} aria-label="Settings"><Settings2 size={18}/></button>
-              <a className="icon-button" href="https://github.com/rahilanw4r/forge" target="_blank" rel="noreferrer" aria-label="GitHub"><Github size={18}/></a>
+              <button className="icon-button" onClick={()=>{setView("workspace");if(!githubUser)window.location.href="/api/github/login";}} aria-label="Connect GitHub"><Github size={18}/></button>
             </div>
           </header>
           <section className="hero">
@@ -224,7 +224,7 @@ export default function Home() {
               <button className="top-link" onClick={toggleTheme} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>{theme === "dark" ? <Sun size={15}/> : <Moon size={15}/>} {theme === "dark" ? "Light" : "Dark"}</button>
               <button className="top-link" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/> Terminal</button>
               <button className="top-link" onClick={() => setSettingsOpen(true)}><Settings2 size={15}/> Models</button>
-              <button className="top-link" onClick={() => setNotice("GitHub connection is coming in the next build.")}><Github size={15}/> Connect GitHub</button>
+              {githubUser?<><span className="github-user">{githubUser.login}</span><select className="repo-select" value={selectedRepo?.full_name||""} onChange={e=>{const z=repos.find(x=>x.full_name===e.target.value);if(z)void openRepository(z);}}><option value="">Select repository…</option>{repos.map(z=><option key={z.id} value={z.full_name}>{z.full_name}</option>)}</select><button className="top-link" onClick={()=>setShowNewRepo(true)}><Plus size={15}/> New repo</button><button className="top-link" onClick={()=>void refreshGitHub()}><RefreshCw size={15}/></button></>:<button className="top-link" onClick={()=>window.location.href="/api/github/login"}><Github size={15}/> Connect GitHub</button>}
             </div>
           </header>
           <div className="workbench">
@@ -236,10 +236,10 @@ export default function Home() {
               <div className="explorer-bottom"><span className="tiny-dot"/> Ready to build</div>
             </aside>}
             <section className="editor-pane">
-              <div className="editor-toolbar"><div className="tab"><FileCode2 size={14}/>{activeFile}<X size={13}/></div><div className="editor-tools"><button title="Copy code" onClick={copyCode}><Copy size={15}/></button><button title="Toggle terminal" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/></button></div></div>
-              <div className="code-area"><div className="line-numbers">{code.split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea aria-label="Code editor" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} /></div>
+              <div className="editor-toolbar"><div className="tab"><FileCode2 size={14}/>{activeFile||"No file open"}{fileDirty?" •":""}</div><div className="editor-tools"><button title="Save to GitHub" onClick={()=>void saveActiveFile()} disabled={!fileDirty||githubBusy}><Save size={15}/></button><button title="Copy code" onClick={copyCode}><Copy size={15}/></button><button title="Toggle terminal" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/></button></div></div>
+              <div className="code-area"><div className="line-numbers">{code.split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea aria-label="Code editor" spellCheck={false} value={code} placeholder={selectedRepo?"Select a file from Explorer.":"Connect GitHub and open a repository."} onChange={e=>{setCode(e.target.value);setFileDirty(true);}} /></div>
               {showTerminal && <div className="terminal-panel"><div className="terminal-head"><span><Terminal size={14}/> TERMINAL</span><button onClick={() => setShowTerminal(false)}><X size={14}/></button></div><p className="terminal-muted">Forge browser workspace</p><p>› Code editing is ready.</p><p className="terminal-muted">› Secure project execution is not enabled in this starter build.</p></div>}
-              <div className="editor-status"><span>main*</span><span>UTF-8&nbsp;&nbsp; TypeScript JSX</span></div>
+              <div className="editor-status"><span>{selectedRepo?.default_branch||"No repository"}{fileDirty?" • Unsaved":""}</span><span>{githubBusy?"Working…":"UTF-8"}</span></div>
             </section>
             <aside className="assistant-pane">
               <div className="assistant-head"><div><span className="assistant-icon"><Sparkles size={15}/></span><strong>Assistant</strong><span className="online-dot"/></div><button onClick={() => setSettingsOpen(true)} title="Model settings"><Settings2 size={16}/></button></div>
@@ -250,12 +250,12 @@ export default function Home() {
           </div>
         </div>
       )}
-      {notice && <div className="toast">{notice}</div>}
+      {showNewRepo&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowNewRepo(false);}}><section className="settings-modal" role="dialog" aria-modal="true"><div className="modal-header"><h2>Create GitHub repository</h2><button className="icon-button" onClick={()=>setShowNewRepo(false)}><X size={18}/></button></div><p className="modal-description">Create a private repository in your connected account.</p><label className="field-label" htmlFor="new-repo-name">Repository name</label><input id="new-repo-name" className="field-input" value={newRepoName} onChange={e=>setNewRepoName(e.target.value)} placeholder="my-new-project"/><div className="modal-footer"><span></span><button className="primary-button" disabled={!newRepoName.trim()||githubBusy} onClick={()=>void createRepository()}>{githubBusy?"Creating…":"Create repository"}</button></div></section></div>}{notice && <div className="toast">{notice}</div>}
       {settingsOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}><section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="modal-header"><div><span className="modal-kicker">PREFERENCES</span><h2 id="settings-title">Model settings</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close"><X size={18}/></button></div>
         <p className="modal-description">Connect a provider using your own API key. Forge never sends your key to its own server.</p>
         <label className="field-label" htmlFor="provider">AI provider</label><div className="select-wrap"><select id="provider" value={providerId} onChange={e => chooseProvider(e.target.value)}>{PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></div>
-        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{(providerId === "openrouter" && openRouterModels.length ? openRouterModels : providerId === "groq" && groqModels.length ? groqModels : currentProvider.models).map(m => <option key={m} value={m}/>)}</datalist>{(providerId === "openrouter" || providerId === "groq") && <p className="field-hint">{catalogLoading ? `Refreshing live ${currentProvider.name} model catalogue…` : providerId === "groq" ? groqModels.length ? `${groqModels.length} models available · Live Groq account catalogue` : apiKey.trim() ? "Could not load live models · Suggested fallback: openai/gpt-oss-120b" : "Add your Groq API key to load the models available to your account" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
+        <label className="field-label" htmlFor="model">Model</label><div className="select-wrap"><select id="model" value={model} onChange={e=>setModel(e.target.value)}>{(providerId==="openrouter"&&openRouterModels.length?openRouterModels:providerId==="groq"&&groqModels.length?groqModels:currentProvider.models).map(m=><option key={m} value={m}>{m}</option>)}</select><ChevronDown size={15}/></div><input className="field-input" value={model} onChange={e=>setModel(e.target.value)} placeholder="Or type exact model ID" aria-label="Custom model ID"/>{(providerId === "openrouter" || providerId === "groq") && <p className="field-hint">{catalogLoading ? `Refreshing live ${currentProvider.name} model catalogue…` : providerId === "groq" ? groqModels.length ? `${groqModels.length} models available · Live Groq account catalogue` : apiKey.trim() ? "Could not load live models · Suggested fallback: openai/gpt-oss-120b" : "Add your Groq API key to load the models available to your account" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
         {providerId === "custom" && <><label className="field-label" htmlFor="endpoint">API base URL</label><input id="endpoint" className="field-input" value={customBase} onChange={e => setCustomBase(e.target.value)} placeholder="https://your-provider.com/v1"/></>}
         <label className="field-label" htmlFor="api-key">API key</label><input id="api-key" className="field-input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Paste your API key"/>
         <div className="key-note"><ShieldCheck size={16}/><span>Stored locally in this browser only. Anyone with access to this browser profile may be able to use it. Avoid shared devices.</span></div>
