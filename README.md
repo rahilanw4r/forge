@@ -1,15 +1,29 @@
 # Forge
 
-A focused, browser-based AI development workspace. Bring your own model API key, chat with an AI coding assistant, and work in a clean editor-inspired environment.
+Forge is a browser-based AI coding workspace designed around a central code editor, repository explorer, and assistant panel.
 
-## Current status
+## Current implementation
 
-Forge is an early, deployable foundation:
-- Minimal ChatGPT-inspired interface.
-- BYOK support for OpenAI/ChatGPT API, Google Gemini, Anthropic Claude, OpenRouter, xAI Grok, Groq, DeepSeek, Mistral, Together AI, Fireworks AI, Cerebras and custom OpenAI-compatible endpoints.
-- Browser-side chat requests.
-- Starter code workspace with editable code, file navigation and a terminal-status panel.
-- Responsive layout and Vercel/Netlify-compatible Next.js setup.
+- BYOK chat for supported AI providers.
+- Light/dark theme preference.
+- GitHub OAuth foundation with server-side, HTTP-only signed session cookies.
+- List accessible GitHub repositories, create a private repository, browse its repository file tree, open text files, edit the active file, and commit changes back to the selected branch.
+- AI requests include the active repository/file context. When the assistant returns a complete fenced replacement file, Forge applies it to the central editor as an unsaved change; use **Save** to commit it to GitHub.
+
+## Configure GitHub connection
+
+1. Create a GitHub OAuth App at [GitHub Developer Settings](https://github.com/settings/developers).
+2. Set the homepage URL to your deployed Forge domain.
+3. Set the authorization callback URL to `https://YOUR-DOMAIN/api/github/callback`.
+4. Add these environment variables in Netlify (Site configuration → Environment variables):
+
+   - `GITHUB_CLIENT_ID`
+   - `GITHUB_CLIENT_SECRET`
+   - `GITHUB_SESSION_SECRET` — use a cryptographically random value of at least 32 characters (for example, `openssl rand -base64 48`).
+
+5. Redeploy the site. Then select **Connect GitHub** inside Forge and authorize the requested `repo` and `read:user` scopes.
+
+For the current Netlify deployment, the callback URL should be `https://openforgeide.netlify.app/api/github/callback`. Do not commit real credentials to the repository.
 
 ## Run locally
 
@@ -17,37 +31,23 @@ Requirements: Node.js 20.9+.
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
 Open http://localhost:3000.
 
+## AI provider keys
+
+Provider API keys are still stored in browser localStorage and sent directly from the browser to the selected provider. This is convenient BYOK handling, not hardened secret storage. Do not use shared browser profiles. Provider CORS policies, model availability, quotas and pricing are controlled by each provider and can change.
+
+## Explicit limitations
+
+Forge is not yet equivalent to VS Code or Antigravity. The current editor is a basic text editor, not Monaco; repository files are shown as a flat path list rather than a fully expandable tree; the terminal does not execute commands; there is no isolated runtime, live preview, multi-file agent patching, diff approval workflow, streaming, branch switching, pull-request workflow or conflict resolution. These require additional implementation and, for code execution, a separately secured sandbox runtime. The UI must not represent those capabilities as available until they are implemented and tested.
+
 ## Deploy
 
-### Vercel
-Import this repository into Vercel. Framework preset: Next.js. Build command: `npm run build`. No environment variables are required for the current BYOK prototype.
-
-### Netlify
-Import the repository into Netlify and use the Next.js runtime/plugin. Build command: `npm run build`. Publish directory is managed by the Next.js adapter; do not set it to the source directory.
-
-## API key handling
-
-The current prototype stores a user's provider key in that browser's localStorage and sends requests directly from the browser to the selected provider. The key is not sent to a Forge backend because there is no Forge backend in this release. This is BYOK convenience, not hardened secret storage: browser extensions, scripts running in the same origin, or anyone with access to the browser profile may be able to access it. Do not use shared devices. Clear the key from Settings when finished.
-
-OpenAI-compatible providers use the Chat Completions API. Gemini and Anthropic use their native REST APIs. The model field accepts a suggested model ID or a custom exact ID. Provider availability, model IDs, account access, CORS support, quotas and pricing are controlled by each provider and may change. Direct browser calls depend on provider CORS policies; if a provider blocks browser requests, a secure server-side proxy will be required. Custom endpoints must support the OpenAI Chat Completions API shape and browser CORS.
-
-## Important limitations
-
-This is not yet a full cloud IDE. The editor is a local in-browser starter editor; files are not persisted as a real project, terminal commands are not executed, and GitHub OAuth, repository cloning, sandboxed execution, live preview, agentic file operations and streaming responses are not implemented yet. The interface labels these boundaries rather than pretending those capabilities exist.
-
-## Roadmap
-
-1. Persistent project filesystem and real editor integration.
-2. Streaming responses, live model discovery and robust provider error handling.
-3. Agent tool loop with explicit approval and visible file diffs.
-4. Isolated execution containers and live preview.
-5. GitHub App/OAuth, repository import and Git workflows.
-6. Checkpoints, project history and collaboration.
+Netlify should use the Next.js runtime with `npm run build`. Do not set the publish directory to the source directory.
 
 ## License
 
