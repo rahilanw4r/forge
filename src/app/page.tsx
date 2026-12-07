@@ -5,7 +5,7 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, ChevronRight,
   Code2, Command, Copy, File, FileCode2, Folder, FolderOpen, Github, Globe2,
   LoaderCircle, Menu, MessageSquare, MoreHorizontal, PanelLeftClose, Plus,
-  Settings2, ShieldCheck, Sparkles, Terminal, X, Zap
+  Settings2, ShieldCheck, Sparkles, Sun, Moon, Terminal, X, Zap
 } from "lucide-react";
 
 type Provider = { id: string; name: string; base: string; models: string[]; hint: string; protocol?: "openai" | "gemini" | "anthropic" };
@@ -43,6 +43,7 @@ export default function App() {
 export default function Home() {
   const [view, setView] = useState<"home" | "workspace">("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [providerId, setProviderId] = useState("openrouter");
   const [model, setModel] = useState("openai/gpt-6-luna");
   const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
@@ -62,6 +63,10 @@ export default function Home() {
   const endRef = useRef<HTMLDivElement>(null);
   const currentProvider = useMemo(() => PROVIDERS.find(p => p.id === providerId) ?? PROVIDERS[0], [providerId]);
 
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("forge.theme");
+    if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
+  }, []);
   useEffect(() => {
     try {
       const raw = localStorage.getItem("forge.settings");
@@ -118,6 +123,13 @@ export default function Home() {
   }, [providerId, settingsOpen, apiKey]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
+  function toggleTheme() {
+    setTheme(current => {
+      const next = current === "light" ? "dark" : "light";
+      localStorage.setItem("forge.theme", next);
+      return next;
+    });
+  }
   function saveSettings() {
     localStorage.setItem("forge.settings", JSON.stringify({ providerId, model, apiKey, customBase }));
     setSaved(true);
@@ -173,13 +185,14 @@ export default function Home() {
   function copyCode() { navigator.clipboard?.writeText(code); setNotice("Code copied."); window.setTimeout(() => setNotice(""), 1600); }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" data-theme={theme}>
       {view === "home" ? (
         <div className="home-layout">
           <header className="topbar">
             <button className="brand" onClick={() => setView("home")} aria-label="Forge home"><span className="brand-mark"><Zap size={17} fill="currentColor" /></span><span>forge</span></button>
             <div className="top-actions">
               <button className="top-link" onClick={startWorkspace}><Code2 size={16}/> Workspace</button>
+              <button className="icon-button" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}</button>
               <button className="icon-button" onClick={() => setSettingsOpen(true)} aria-label="Settings"><Settings2 size={18}/></button>
               <a className="icon-button" href="https://github.com/rahilanw4r/forge" target="_blank" rel="noreferrer" aria-label="GitHub"><Github size={18}/></a>
             </div>
@@ -208,6 +221,7 @@ export default function Home() {
           <header className="workspace-topbar">
             <div className="workspace-brand"><button className="brand compact" onClick={() => setView("home")}><span className="brand-mark"><Zap size={15} fill="currentColor"/></span><span>forge</span></button><span className="crumb">/</span><span className="project-name">my-project</span><span className="local-badge">Local workspace</span></div>
             <div className="workspace-actions">
+              <button className="top-link" onClick={toggleTheme} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>{theme === "dark" ? <Sun size={15}/> : <Moon size={15}/>} {theme === "dark" ? "Light" : "Dark"}</button>
               <button className="top-link" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/> Terminal</button>
               <button className="top-link" onClick={() => setSettingsOpen(true)}><Settings2 size={15}/> Models</button>
               <button className="top-link" onClick={() => setNotice("GitHub connection is coming in the next build.")}><Github size={15}/> Connect GitHub</button>
