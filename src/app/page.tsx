@@ -8,14 +8,20 @@ import {
   Settings2, ShieldCheck, Sparkles, Terminal, X, Zap
 } from "lucide-react";
 
-type Provider = { id: string; name: string; base: string; models: string[]; hint: string };
+type Provider = { id: string; name: string; base: string; models: string[]; hint: string; protocol?: "openai" | "gemini" | "anthropic" };
 const PROVIDERS: Provider[] = [
-  { id: "openai", name: "OpenAI", base: "https://api.openai.com/v1", models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], hint: "platform.openai.com/api-keys" },
-  { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", models: ["openai/gpt-4o-mini", "google/gemini-2.0-flash-exp:free", "deepseek/deepseek-chat"], hint: "openrouter.ai/keys" },
-  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen-qwq-32b"], hint: "console.groq.com/keys" },
+  { id: "openai", name: "OpenAI / ChatGPT", base: "https://api.openai.com/v1", models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini"], hint: "platform.openai.com/api-keys" },
+  { id: "google", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: "gemini", models: ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-2.5-pro", "gemini-2.5-flash"], hint: "aistudio.google.com/app/apikey" },
+  { id: "anthropic", name: "Anthropic Claude", base: "https://api.anthropic.com/v1", protocol: "anthropic", models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"], hint: "console.anthropic.com/settings/keys" },
+  { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", models: ["openai/gpt-6.2-astra", "google/gemini-3.8-flash", "anthropic/claude-sonnet-4-5", "deepseek/deepseek-chat"], hint: "openrouter.ai/keys" },
+  { id: "xai", name: "xAI Grok", base: "https://api.x.ai/v1", models: ["grok-4", "grok-3", "grok-3-mini"], hint: "console.x.ai" },
+  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen-qwq-32b"], hint: "console.groq.com/keys" },
   { id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-reasoner"], hint: "platform.deepseek.com/api_keys" },
   { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "mistral-large-latest", "codestral-latest"], hint: "console.mistral.ai/api-keys" },
-  { id: "custom", name: "Custom endpoint", base: "", models: ["default"], hint: "Your OpenAI-compatible API endpoint" }
+  { id: "together", name: "Together AI", base: "https://api.together.xyz/v1", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3"], hint: "api.together.ai/settings/api-keys" },
+  { id: "fireworks", name: "Fireworks AI", base: "https://api.fireworks.ai/inference/v1", models: ["accounts/fireworks/models/llama-v3p3-70b-instruct"], hint: "fireworks.ai/account/api-keys" },
+  { id: "cerebras", name: "Cerebras", base: "https://api.cerebras.ai/v1", models: ["llama-3.3-70b", "gpt-oss-120b"], hint: "cloud.cerebras.ai" },
+  { id: "custom", name: "Custom OpenAI-compatible", base: "", models: ["default"], hint: "Your OpenAI-compatible API endpoint" }
 ];
 type ChatMessage = { role: "user" | "assistant"; content: string };
 const starterFiles = [
@@ -89,22 +95,30 @@ export default function Home() {
     try {
       const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
       if (!base) throw new Error("Add your API endpoint in settings.");
-      const response = await fetch(`${base}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey.trim()}` },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: "You are Forge, a precise and capable software engineering assistant. Help users design, write, debug and explain code. When editing code, return complete usable code or clearly labeled fenced code blocks. Be concise and practical." },
-            ...nextMessages
-          ],
-          stream: false
-        })
-      });
+      const systemPrompt = "You are Forge, a precise software engineering assistant. Help users design, write, debug and explain code. Return complete usable code when asked. Be concise and practical.";
+      let endpoint = `${base}/chat/completions`;
+      let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey.trim()}` };
+      let body: Record<string, unknown>;
+      if (currentProvider.protocol === "gemini") {
+        endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+        headers = { "Content-Type": "application/json" };
+        body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) };
+      } else if (currentProvider.protocol === "anthropic") {
+        endpoint = `${base}/messages`;
+        headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+        body = { model, max_tokens: 4096, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) };
+      } else {
+        body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages], stream: false };
+      }
+      const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data?.error?.message || data?.message || `Request failed (${response.status})`);
-      const answer = data?.choices?.[0]?.message?.content;
-      if (!answer) throw new Error("The provider returned an empty response.");
+      if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || `Request failed (${response.status})`);
+      const answer = currentProvider.protocol === "gemini"
+        ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("")
+        : currentProvider.protocol === "anthropic"
+          ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("")
+          : data?.choices?.[0]?.message?.content;
+      if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
       setMessages([...nextMessages, { role: "assistant", content: typeof answer === "string" ? answer : JSON.stringify(answer) }]);
     } catch (error) {
       setMessages([...nextMessages, { role: "assistant", content: `I couldn't complete that request. ${error instanceof Error ? error.message : "Unknown error"}\n\nCheck your provider, model, API key and available quota in Settings.` }]);
@@ -182,7 +196,7 @@ export default function Home() {
         <div className="modal-header"><div><span className="modal-kicker">PREFERENCES</span><h2 id="settings-title">Model settings</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close"><X size={18}/></button></div>
         <p className="modal-description">Connect a provider using your own API key. Forge never sends your key to its own server.</p>
         <label className="field-label" htmlFor="provider">AI provider</label><div className="select-wrap"><select id="provider" value={providerId} onChange={e => chooseProvider(e.target.value)}>{PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></div>
-        <label className="field-label" htmlFor="model">Model</label>{providerId === "custom" ? <input id="model" className="field-input" value={model} onChange={e => setModel(e.target.value)} placeholder="Model identifier"/> : <div className="select-wrap"><select id="model" value={model} onChange={e => setModel(e.target.value)}>{currentProvider.models.map(m => <option key={m} value={m}>{m}</option>)}</select><ChevronDown size={15}/></div>}
+        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{currentProvider.models.map(m => <option key={m} value={m}/>)}</datalist>
         {providerId === "custom" && <><label className="field-label" htmlFor="endpoint">API base URL</label><input id="endpoint" className="field-input" value={customBase} onChange={e => setCustomBase(e.target.value)} placeholder="https://your-provider.com/v1"/></>}
         <label className="field-label" htmlFor="api-key">API key</label><input id="api-key" className="field-input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Paste your API key"/>
         <div className="key-note"><ShieldCheck size={16}/><span>Stored locally in this browser only. Anyone with access to this browser profile may be able to use it. Avoid shared devices.</span></div>
