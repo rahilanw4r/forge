@@ -50,9 +50,9 @@ export default function Home() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [providerId, setProviderId] = useState("openrouter");
   const [model, setModel] = useState("deepseek/deepseek-chat");
-  const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
-  const [groqModels, setGroqModels] = useState<string[]>([]);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [customBase, setCustomBase] = useState("");
   const [saved, setSaved] = useState(false);
@@ -88,47 +88,64 @@ export default function Home() {
     } catch { /* Ignore invalid local settings. */ }
   }, []);
   useEffect(() => {
-    if (providerId === "groq" && settingsOpen && apiKey.trim()) {
-      let cancelled = false;
-      setCatalogLoading(true);
-      fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${apiKey.trim()}` } })
-        .then(async response => {
-          if (!response.ok) throw new Error(`Groq model catalogue unavailable (${response.status})`);
-          return response.json();
-        })
-        .then(data => {
-          if (cancelled) return;
-          const ids = (data?.data ?? []).filter((item: { id?: string; active?: boolean }) => typeof item.id === "string" && item.active !== false).map((item: { id: string }) => item.id);
-          setGroqModels(ids);
-          if (ids.length && !ids.includes(model)) setModel(ids.includes("openai/gpt-oss-120b") ? "openai/gpt-oss-120b" : ids[0]);
-        })
-        .catch(() => { if (!cancelled) setNotice("Could not load Groq models. Check the API key, or enter an exact model ID manually."); })
-        .finally(() => { if (!cancelled) setCatalogLoading(false); });
-      return () => { cancelled = true; };
-    }
-    if (providerId !== "openrouter" || !settingsOpen) return;
+    if (!settingsOpen || !apiKey.trim()) return;
     let cancelled = false;
-    setCatalogLoading(true);
-    fetch("https://openrouter.ai/api/v1/models")
-      .then(async response => {
-        if (!response.ok) throw new Error(`Model catalogue unavailable (${response.status})`);
-        return response.json();
-      })
-      .then(data => {
-        if (cancelled) return;
-        const ids = (data?.data ?? [])
-          .filter((item: { id?: string; architecture?: { output_modalities?: string[] } }) =>
-            typeof item.id === "string" && (!item.architecture?.output_modalities || item.architecture.output_modalities.includes("text")))
-          .map((item: { id: string }) => item.id);
-        setOpenRouterModels(ids);
-        if (ids.length && !ids.includes(model)) {
-          setModel(ids.includes("openai/gpt-6-luna") ? "openai/gpt-6-luna" : ids[0]);
+    const controller = new AbortController();
+    async function loadModels() {
+      setCatalogLoading(true);
+      setCatalogStatus("Checking models available to your API key…");
+      try {
+        const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
+        let url = base + "/models";
+        const headers: Record<string, string> = {};
+        if (providerId === "google") {
+          url += "?pageSize=100";
+          headers["x-goog-api-key"] = apiKey.trim();
+        } else if (providerId === "anthropic") {
+          headers["x-api-key"] = apiKey.trim();
+          headers["anthropic-version"] = "2023-06-01";
+          headers["anthropic-dangerous-direct-browser-access"] = "true";
+        } else {
+          headers.Authorization = "Bearer " + apiKey.trim();
         }
-      })
-      .catch(() => { if (!cancelled) setNotice("Could not refresh OpenRouter models. You can still enter a model ID manually."); })
-      .finally(() => { if (!cancelled) setCatalogLoading(false); });
-    return () => { cancelled = true; };
-  }, [providerId, settingsOpen, apiKey]);
+        const response = await fetch(url, { headers, signal: controller.signal });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error?.error?.message || error?.message || "Model discovery failed (" + response.status + ").");
+        }
+        const data = await response.json();
+        const items = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+        const ids = items.filter((item: { id?: string; name?: string; supportedGenerationMethods?: string[]; architecture?: { output_modalities?: string[] }; type?: string; object?: string }) => {
+          const id = item.id || item.name;
+          if (typeof id !== "string") return false;
+          if (providerId === "google") return (item.supportedGenerationMethods || []).includes("generateContent");
+          if (providerId === "openrouter") return !item.architecture?.output_modalities || item.architecture.output_modalities.includes("text");
+          if (item.type && /embedding|rerank|moderation|image|audio|speech|transcription/i.test(item.type)) return false;
+          return true;
+        }).map((item: { id?: string; name?: string }) => String(item.id || item.name).replace(/^models\//, ""));
+        const unique = [...new Set(ids)].sort((a,b) => a.localeCompare(b));
+        if (cancelled) return;
+        setAvailableModels(unique);
+        if (unique.length) {
+          if (!unique.includes(model)) {
+            const preferred = currentProvider.models.find(candidate => unique.includes(candidate));
+            setModel(preferred || unique.find(id => /flash|mini|small|instant/i.test(id)) || unique[0]);
+          }
+          setCatalogStatus(unique.length + " models returned by " + currentProvider.name + ". Availability is key/account-specific.");
+        } else {
+          setCatalogStatus("The provider returned no chat models. Enter a model ID manually.");
+        }
+      } catch (error) {
+        if (cancelled || (error instanceof Error && error.name === "AbortError")) return;
+        setAvailableModels([]);
+        setCatalogStatus(error instanceof Error ? error.message + " You can still enter a model ID manually." : "Could not discover models. Enter an exact model ID manually.");
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    }
+    void loadModels();
+    return () => { cancelled = true; controller.abort(); };
+  }, [providerId, settingsOpen, apiKey, customBase]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const p=new URLSearchParams(window.location.search); if(p.get("github")==="connected")setNotice("GitHub connected. Select a repository."); if(p.get("github")==="oauth_error")setNotice("GitHub OAuth failed. Check app configuration."); if(p.has("github"))window.history.replaceState({},"",window.location.pathname); void refreshGitHub(); }, []);
 
@@ -148,7 +165,9 @@ export default function Home() {
   function chooseProvider(id: string) {
     const next = PROVIDERS.find(p => p.id === id)!;
     setProviderId(id);
-    setModel(next.models[0]);
+    setAvailableModels([]);
+    setCatalogStatus("Add your API key to discover models available to your account.");
+    setModel(next.models[0] || "");
   }
   async function sendMessage(text = prompt) {
     const value = text.trim();
@@ -163,14 +182,32 @@ export default function Home() {
       const filesForPrompt = projectFiles.map(file => { const staged = pendingChanges.find(change => change.path === file.path); return { path: file.path, content: staged?.content ?? (file.path === activeFile && fileDirty ? code : file.content) }; });
       for (const change of pendingChanges) if (!filesForPrompt.some(file => file.path === change.path)) filesForPrompt.push({ path: change.path, content: change.content });
       if (activeFile && !filesForPrompt.some(file => file.path === activeFile)) filesForPrompt.push({ path: activeFile, content: code });
-      const projectContext = selectedRepo ? filesForPrompt.map(file => "\n--- FILE: " + file.path + " ---\n" + file.content + "\n--- END FILE ---").join("\n") : "(No GitHub repository is connected.)";
+      const terms = value.toLowerCase().match(/[a-z0-9_./-]{3,}/g) || [];
+      const rankedFiles = filesForPrompt.map(file => {
+        const path = file.path.toLowerCase();
+        let score = file.path === activeFile ? 1000 : pendingChanges.some(change => change.path === file.path) ? 800 : /(^|\/)(readme\.md|package\.json|tsconfig\.json|agents\.md|next\.config\.[^/]+)$/.test(path) ? 80 : 0;
+        for (const term of terms) { if (path.includes(term)) score += 30; if (file.content.toLowerCase().includes(term)) score += 2; }
+        return { ...file, score };
+      }).sort((a,b)=>b.score-a.score);
+      const MAX_CONTEXT_CHARS = 9000;
+      const selectedFiles: typeof rankedFiles = [];
+      let usedChars = 0;
+      for (const file of rankedFiles) {
+        const allowance = MAX_CONTEXT_CHARS - usedChars;
+        if (allowance < 700) break;
+        const content = file.content.length > allowance - file.path.length - 40 ? file.content.slice(0, Math.max(0, allowance - file.path.length - 80)) + "\n/* file truncated: ask Forge to inspect this file directly */" : file.content;
+        if (!content) continue;
+        selectedFiles.push({ ...file, content });
+        usedChars += file.path.length + content.length + 40;
+      }
+      const projectContext = selectedRepo ? selectedFiles.map(file => "\n--- FILE: " + file.path + " ---\n" + file.content + "\n--- END FILE ---").join("\n") : "(No GitHub repository is connected.)";
       const systemPrompt = [
         "You are Forge, a repository-aware AI software engineering agent in a browser IDE. Behave like a careful senior engineer: inspect supplied files, trace dependencies, preserve conventions, and explain trade-offs. Never invent files or claim tests/builds were executed.",
         "ACTIVE REPOSITORY: " + (selectedRepo?.full_name || "none"),
         "BRANCH: " + (selectedRepo?.default_branch || "none"),
         "ACTIVE EDITOR FILE: " + (activeFile || "none"),
         "PROJECT INDEX: " + projectFiles.length + " text files loaded. The index may be partial; never assume omitted files do not exist.",
-        "REPOSITORY FILE TREE:\n" + repoTree.map(file => file.path).join("\n") + "\n\nPROJECT FILE CONTENTS:\n" + projectContext,
+        "REPOSITORY FILE TREE (first 100 paths):\n" + repoTree.slice(0,100).map(file => file.path).join("\n") + "\n\nSELECTED PROJECT FILE CONTENTS (" + selectedFiles.length + " files, " + usedChars + " characters; relevant files are selected by prompt and active editor):\n" + projectContext,
         "For questions and reviews, answer normally and reference exact file paths. For requested code changes, return one JSON object (optionally inside a json code fence) with schema: {\"summary\":\"short explanation\",\"changes\":[{\"path\":\"existing/repository/file.ext\",\"content\":\"COMPLETE replacement contents\",\"reason\":\"why this file changes\"}]}. Include every existing file needed for a coherent change. Do not return diffs or partial snippets. Existing paths must be in the supplied index. New files may be proposed when genuinely needed, but never overwrite secrets or generated/vendor directories. If an existing required file is missing, ask the user to load it. Do not use this schema for ordinary explanations. Forge stages changes for review; never claim they are saved. Prefer the smallest complete maintainable implementation and preserve unrelated code."
       ].join("\n\n");
       let endpoint = base + "/chat/completions";
@@ -178,7 +215,7 @@ export default function Home() {
       let body: Record<string, unknown>;
       if (currentProvider.protocol === "gemini") { endpoint = base + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey.trim()); headers = { "Content-Type": "application/json" }; body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) }; }
       else if (currentProvider.protocol === "anthropic") { endpoint = base + "/messages"; headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; body = { model, max_tokens: 8192, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) }; }
-      else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages], stream: false }; }
+      else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages.slice(-6).map(message => ({ ...message, content: message.content.slice(0, 2400) }))], stream: false }; }
       const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) }); const data = await response.json();
       if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || "Request failed (" + response.status + ")");
       const answer = currentProvider.protocol === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") : currentProvider.protocol === "anthropic" ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("") : data?.choices?.[0]?.message?.content;
@@ -278,7 +315,7 @@ export default function Home() {
         <div className="modal-header"><div><span className="modal-kicker">PREFERENCES</span><h2 id="settings-title">Model settings</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close"><X size={18}/></button></div>
         <p className="modal-description">Connect a provider using your own API key. Forge never sends your key to its own server.</p>
         <label className="field-label" htmlFor="provider">AI provider</label><div className="select-wrap"><select id="provider" value={providerId} onChange={e => chooseProvider(e.target.value)}>{PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></div>
-        <label className="field-label" htmlFor="model">Model</label><div className="select-wrap"><select id="model" value={model} onChange={e=>setModel(e.target.value)}>{(providerId==="openrouter"&&openRouterModels.length?openRouterModels:providerId==="groq"&&groqModels.length?groqModels:currentProvider.models).map(m=><option key={m} value={m}>{m}</option>)}</select><ChevronDown size={15}/></div><input className="field-input" value={model} onChange={e=>setModel(e.target.value)} placeholder="Or type exact model ID" aria-label="Custom model ID"/>{(providerId === "openrouter" || providerId === "groq") && <p className="field-hint">{catalogLoading ? `Refreshing live ${currentProvider.name} model catalogue…` : providerId === "groq" ? groqModels.length ? `${groqModels.length} models available · Live Groq account catalogue` : apiKey.trim() ? "Could not load live models · Suggested fallback: openai/gpt-oss-120b" : "Add your Groq API key to load the models available to your account" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
+        <label className="field-label" htmlFor="model">Model</label><div className="select-wrap"><select id="model" value={model} onChange={e=>setModel(e.target.value)}>{(availableModels.length?availableModels:currentProvider.models).map(m=><option key={m} value={m}>{m}</option>)}</select><ChevronDown size={15}/></div><input className="field-input" value={model} onChange={e=>setModel(e.target.value)} placeholder="Or type exact model ID" aria-label="Custom model ID"/><p className="field-hint">{catalogLoading ? "Discovering live models…" : catalogStatus || (availableModels.length ? `${availableModels.length} models discovered for this API key` : "Add your API key and refresh to discover account-accessible models. You can always enter an exact model ID manually.")}</p><button type="button" className="top-link" onClick={()=>{setSettingsOpen(false);setTimeout(()=>setSettingsOpen(true),0);}} disabled={!apiKey.trim()||catalogLoading}>Refresh model list</button>
         {providerId === "custom" && <><label className="field-label" htmlFor="endpoint">API base URL</label><input id="endpoint" className="field-input" value={customBase} onChange={e => setCustomBase(e.target.value)} placeholder="https://your-provider.com/v1"/></>}
         <label className="field-label" htmlFor="api-key">API key</label><input id="api-key" className="field-input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Paste your API key"/>
         <div className="key-note"><ShieldCheck size={16}/><span>Stored locally in this browser only. Anyone with access to this browser profile may be able to use it. Avoid shared devices.</span></div>
