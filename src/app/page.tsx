@@ -45,7 +45,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [providerId, setProviderId] = useState("openrouter");
-  const [model, setModel] = useState("openai/gpt-6-luna");
+  const [model, setModel] = useState("deepseek/deepseek-chat");
   const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
   const [groqModels, setGroqModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -65,7 +65,7 @@ export default function Home() {
 
   useEffect(() => {
     const savedTheme = localStorage.getItem("forge.theme");
-    if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
+    if (savedTheme === "dark" || savedTheme === "light") { setTheme(savedTheme); document.documentElement.dataset.theme=savedTheme; document.body.style.background=savedTheme==="dark"?"#101114":"#ffffff"; }
   }, []);
   useEffect(() => {
     try {
@@ -73,7 +73,7 @@ export default function Home() {
       if (raw) {
         const data = JSON.parse(raw);
         setProviderId(data.providerId || "openrouter");
-        setModel(data.model === "google/gemini-2.0-flash-exp:free" || !data.model ? "openai/gpt-6-luna" : data.model);
+        setModel(data.model === "google/gemini-2.0-flash-exp:free" || data.model === "openai/gpt-6-luna" || !data.model ? "deepseek/deepseek-chat" : data.model);
         setApiKey(data.apiKey || "");
         setCustomBase(data.customBase || "");
       }
@@ -123,14 +123,7 @@ export default function Home() {
   }, [providerId, settingsOpen, apiKey]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);\n  useEffect(() => { const p=new URLSearchParams(window.location.search); if(p.get("github")==="connected")setNotice("GitHub connected. Select a repository."); if(p.get("github")==="oauth_error")setNotice("GitHub OAuth failed. Check app configuration."); if(p.has("github"))window.history.replaceState({},"",window.location.pathname); void refreshGitHub(); }, []);
 
-  async function refreshGitHub(){try{const me=await fetch("/api/github/me");if(!me.ok)return;setGithubUser(await me.json());const q=await fetch("/api/github/repos");if(!q.ok)throw new Error("Could not load repositories.");setRepos(await q.json());}catch(e){setNotice(e instanceof Error?e.message:"GitHub connection failed.");}}\n  async function openRepository(repo:GitRepo){setGithubBusy(true);setSelectedRepo(repo);setActiveFile("");setCode("");setFileDirty(false);try{const q=await fetch(`/api/github/tree?repo=${encodeURIComponent(repo.full_name)}&branch=${encodeURIComponent(repo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not load repository.");setRepoTree(d.tree||[]);}catch(e){setNotice(e instanceof Error?e.message:"Could not open repository.");}finally{setGithubBusy(false);}}\n  async function openFile(file:GitFile){if(!selectedRepo)return;setGithubBusy(true);try{const q=await fetch(`/api/github/file?repo=${encodeURIComponent(selectedRepo.full_name)}&path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(selectedRepo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not open file.");setActiveFile(file.path);setCode(d.content);setFileDirty(false);}catch(e){setNotice(e instanceof Error?e.message:"Could not open file.");}finally{setGithubBusy(false);}}\n  async function saveActiveFile(){if(!selectedRepo||!activeFile||!fileDirty)return;setGithubBusy(true);try{const q=await fetch("/api/github/file",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:selectedRepo.full_name,path:activeFile,branch:selectedRepo.default_branch,content:code})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Save failed.");setFileDirty(false);setNotice("Saved and committed to GitHub.");}catch(e){setNotice(e instanceof Error?e.message:"Save failed.");}finally{setGithubBusy(false);}}\n  async function createRepository(){if(!newRepoName.trim())return;setGithubBusy(true);try{const q=await fetch("/api/github/repos",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:newRepoName,private:true})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Creation failed.");const repo:GitRepo=d;setRepos(x=>[repo,...x]);setShowNewRepo(false);setNewRepoName("");await openRepository(repo);}catch(e){setNotice(e instanceof Error?e.message:"Could not create repository.");}finally{setGithubBusy(false);}}\n  function toggleTheme() {
-    setTheme(current => {
-      const next = current === "light" ? "dark" : "light";
-      localStorage.setItem("forge.theme", next);
-      return next;
-    });
-  }
-  function saveSettings() {
+  async function refreshGitHub(){try{const me=await fetch("/api/github/me");if(!me.ok)return;setGithubUser(await me.json());const q=await fetch("/api/github/repos");if(!q.ok)throw new Error("Could not load repositories.");setRepos(await q.json());}catch(e){setNotice(e instanceof Error?e.message:"GitHub connection failed.");}}\n  async function openRepository(repo:GitRepo){setGithubBusy(true);setSelectedRepo(repo);setActiveFile("");setCode("");setFileDirty(false);try{const q=await fetch(`/api/github/tree?repo=${encodeURIComponent(repo.full_name)}&branch=${encodeURIComponent(repo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not load repository.");setRepoTree(d.tree||[]);}catch(e){setNotice(e instanceof Error?e.message:"Could not open repository.");}finally{setGithubBusy(false);}}\n  async function openFile(file:GitFile){if(!selectedRepo)return;setGithubBusy(true);try{const q=await fetch(`/api/github/file?repo=${encodeURIComponent(selectedRepo.full_name)}&path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(selectedRepo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not open file.");setActiveFile(file.path);setCode(d.content);setFileDirty(false);}catch(e){setNotice(e instanceof Error?e.message:"Could not open file.");}finally{setGithubBusy(false);}}\n  async function saveActiveFile(){if(!selectedRepo||!activeFile||!fileDirty)return;setGithubBusy(true);try{const q=await fetch("/api/github/file",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:selectedRepo.full_name,path:activeFile,branch:selectedRepo.default_branch,content:code})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Save failed.");setFileDirty(false);setNotice("Saved and committed to GitHub.");}catch(e){setNotice(e instanceof Error?e.message:"Save failed.");}finally{setGithubBusy(false);}}\n  async function createRepository(){if(!newRepoName.trim())return;setGithubBusy(true);try{const q=await fetch("/api/github/repos",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:newRepoName,private:true})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Creation failed.");const repo:GitRepo=d;setRepos(x=>[repo,...x]);setShowNewRepo(false);setNewRepoName("");await openRepository(repo);}catch(e){setNotice(e instanceof Error?e.message:"Could not create repository.");}finally{setGithubBusy(false);}}\n  function toggleTheme() {\n    setTheme(current => { const next=current==="light"?"dark":"light"; localStorage.setItem("forge.theme",next); document.documentElement.dataset.theme=next; document.body.style.background=next==="dark"?"#101114":"#ffffff"; return next; });\n  }\n    function saveSettings() {
     localStorage.setItem("forge.settings", JSON.stringify({ providerId, model, apiKey, customBase }));
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1800);
