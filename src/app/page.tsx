@@ -10,8 +10,8 @@ import {
 
 type Provider = { id: string; name: string; base: string; models: string[]; hint: string; protocol?: "openai" | "gemini" | "anthropic" };
 const PROVIDERS: Provider[] = [
-  { id: "openai", name: "OpenAI / ChatGPT", base: "https://api.openai.com/v1", models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini"], hint: "platform.openai.com/api-keys" },
-  { id: "google", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: "gemini", models: ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro"], hint: "aistudio.google.com/app/apikey" },
+  { id: "openai", name: "OpenAI / ChatGPT", base: "https://api.openai.com/v1", models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"], hint: "platform.openai.com/api-keys" },
+  { id: "google", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: "gemini", models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"], hint: "aistudio.google.com/app/apikey" },
   { id: "anthropic", name: "Anthropic Claude", base: "https://api.anthropic.com/v1", protocol: "anthropic", models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"], hint: "console.anthropic.com/settings/keys" },
   { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", models: ["openai/gpt-6.2-astra", "google/gemini-3.8-flash", "anthropic/claude-sonnet-4-5", "deepseek/deepseek-chat"], hint: "openrouter.ai/keys" },
   { id: "xai", name: "xAI Grok", base: "https://api.x.ai/v1", models: ["grok-4", "grok-3", "grok-3-mini"], hint: "console.x.ai" },
@@ -217,7 +217,7 @@ export default function Home() {
       else if (currentProvider.protocol === "anthropic") { endpoint = base + "/messages"; headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; body = { model, max_tokens: 3072, system: systemPrompt, messages: nextMessages.slice(-4).map(m => ({ role: m.role, content: m.content.slice(0, 1200) })) }; }
       else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages.slice(-4).map(message => ({ ...message, content: message.content.slice(0, 1200) }))], stream: false, max_tokens: 3072 }; }
       const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) }); const data = await response.json();
-      if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || "Request failed (" + response.status + ")");
+      if (!response.ok) { const providerError = String(data?.error?.message || data?.message || data?.error || "Request failed (" + response.status + ")"); if (response.status === 429 || /tokens per minute|tpm|rate.?limit|request too large/i.test(providerError)) throw new Error("Provider rate limit: " + providerError + " Forge now limits repository context and output size. Wait for the provider cooldown or select a model with higher limits."); throw new Error(providerError); }
       const answer = currentProvider.protocol === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") : currentProvider.protocol === "anthropic" ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("") : data?.choices?.[0]?.message?.content;
       if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
       const answerText = typeof answer === "string" ? answer : JSON.stringify(answer);
