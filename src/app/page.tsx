@@ -115,7 +115,7 @@ export default function Home() {
         }
         const data = await response.json();
         const items = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
-        const ids = items.filter((item: { id?: string; name?: string; supportedGenerationMethods?: string[]; architecture?: { output_modalities?: string[] }; type?: string; object?: string }) => {
+        const ids: string[] = items.filter((item: { id?: string; name?: string; supportedGenerationMethods?: string[]; architecture?: { output_modalities?: string[] }; type?: string; object?: string }) => {
           const id = item.id || item.name;
           if (typeof id !== "string") return false;
           if (providerId === "google") return (item.supportedGenerationMethods || []).includes("generateContent");
