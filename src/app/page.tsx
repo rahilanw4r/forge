@@ -160,7 +160,7 @@ export default function Home() {
     try {
       const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
       if (!base) throw new Error("Add your API endpoint in settings.");
-      const filesForPrompt = projectFiles.map(file => ({ path: file.path, content: file.path === activeFile && fileDirty ? code : file.content }));
+      const filesForPrompt = projectFiles.map(file => { const staged = pendingChanges.find(change => change.path === file.path); return { path: file.path, content: staged?.content ?? (file.path === activeFile && fileDirty ? code : file.content) }; });\n      for (const change of pendingChanges) if (!filesForPrompt.some(file => file.path === change.path)) filesForPrompt.push({ path: change.path, content: change.content });\n      if (activeFile && !filesForPrompt.some(file => file.path === activeFile)) filesForPrompt.push({ path: activeFile, content: code });
       const projectContext = selectedRepo ? filesForPrompt.map(file => "\n--- FILE: " + file.path + " ---\n" + file.content + "\n--- END FILE ---").join("\n") : "(No GitHub repository is connected.)";
       const systemPrompt = [
         "You are Forge, a repository-aware AI software engineering agent in a browser IDE. Behave like a careful senior engineer: inspect supplied files, trace dependencies, preserve conventions, and explain trade-offs. Never invent files or claim tests/builds were executed.",
