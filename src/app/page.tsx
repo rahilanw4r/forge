@@ -158,19 +158,19 @@ export default function Home() {
     const nextMessages: ChatMessage[] = [...messages, { role: "user", content: value }];
     setMessages(nextMessages); setPrompt(""); setBusy(true); setNotice("");
     try {
-      const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\\/$/, "");
+      const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
       if (!base) throw new Error("Add your API endpoint in settings.");
       const filesForPrompt = projectFiles.map(file => ({ path: file.path, content: file.path === activeFile && fileDirty ? code : file.content }));
-      const projectContext = selectedRepo ? filesForPrompt.map(file => "\\n--- FILE: " + file.path + " ---\\n" + file.content + "\\n--- END FILE ---").join("\\n") : "(No GitHub repository is connected.)";
+      const projectContext = selectedRepo ? filesForPrompt.map(file => "\n--- FILE: " + file.path + " ---\n" + file.content + "\n--- END FILE ---").join("\n") : "(No GitHub repository is connected.)";
       const systemPrompt = [
         "You are Forge, a repository-aware AI software engineering agent in a browser IDE. Behave like a careful senior engineer: inspect supplied files, trace dependencies, preserve conventions, and explain trade-offs. Never invent files or claim tests/builds were executed.",
         "ACTIVE REPOSITORY: " + (selectedRepo?.full_name || "none"),
         "BRANCH: " + (selectedRepo?.default_branch || "none"),
         "ACTIVE EDITOR FILE: " + (activeFile || "none"),
         "PROJECT INDEX: " + projectFiles.length + " text files loaded. The index may be partial; never assume omitted files do not exist.",
-        "PROJECT FILES:\\n" + projectContext,
+        "PROJECT FILES:\n" + projectContext,
         "For questions and reviews, answer normally and reference exact file paths. For requested code changes, return one JSON object (optionally inside a json code fence) with schema: {\\"summary\\":\\"short explanation\\",\\"changes\\":[{\\"path\\":\\"existing/repository/file.ext\\",\\"content\\":\\"COMPLETE replacement contents\\",\\"reason\\":\\"why this file changes\\"}]}. Include every existing file needed for a coherent change. Do not return diffs or partial snippets. Only target paths in the supplied file index. If required files are missing, ask to load them. Do not use this schema for ordinary explanations. Forge stages changes for review; never claim they are saved. Prefer the smallest complete maintainable implementation and preserve unrelated code."
-      ].join("\\n\\n");
+      ].join("\n\n");
       let endpoint = base + "/chat/completions";
       let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: "Bearer " + apiKey.trim() };
       let body: Record<string, unknown>;
@@ -182,17 +182,17 @@ export default function Home() {
       const answer = currentProvider.protocol === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") : currentProvider.protocol === "anthropic" ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("") : data?.choices?.[0]?.message?.content;
       if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
       const answerText = typeof answer === "string" ? answer : JSON.stringify(answer);
-      const fence = String.fromCharCode(96).repeat(3); const jsonMatch = answerText.match(new RegExp(fence + "json\\\\s*([\\\\s\\\\S]*?)" + fence, "i"));
+      const fence = String.fromCharCode(96).repeat(3); const jsonMatch = answerText.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
       let parsed: { summary?: string; changes?: PendingChange[] } | null = null;
       if (jsonMatch) { try { parsed = JSON.parse(jsonMatch[1]); } catch { throw new Error("The model returned an invalid change plan. Ask it to regenerate the changes."); } }
-      else if (answerText.trim().startsWith("{") && answerText.includes("\\"changes\\"")) { try { parsed = JSON.parse(answerText); } catch { /* Treat non-JSON prose as a normal answer. */ } }
+      else if (answerText.trim().startsWith("{") && answerText.includes('"changes"')) { try { parsed = JSON.parse(answerText); } catch { /* Treat non-JSON prose as a normal answer. */ } }
       if (parsed && Array.isArray(parsed.changes) && parsed.changes.length) {
         const allowed = new Set(repoTree.map(file => file.path)); const safeChanges = parsed.changes.filter(change => change && typeof change.path === "string" && typeof change.content === "string" && allowed.has(change.path));
         if (safeChanges.length !== parsed.changes.length) throw new Error("The plan included a file outside the loaded repository index. No changes were applied.");
         setPendingChanges(safeChanges); const first = safeChanges.find(change => change.path === activeFile) || safeChanges[0]; setActiveFile(first.path); setCode(first.content); setFileDirty(true);
-        setMessages([...nextMessages, { role: "assistant", content: (parsed.summary || "I prepared a project change plan.") + "\\n\\nStaged " + safeChanges.length + " file change(s) for review. Nothing has been committed. Use Save all changes after reviewing." }]);
+        setMessages([...nextMessages, { role: "assistant", content: (parsed.summary || "I prepared a project change plan.") + "\n\nStaged " + safeChanges.length + " file change(s) for review. Nothing has been committed. Use Save all changes after reviewing." }]);
       } else { setMessages([...nextMessages, { role: "assistant", content: answerText }]); }
-    } catch (error) { setMessages([...nextMessages, { role: "assistant", content: "I could not complete that request. " + (error instanceof Error ? error.message : "Unknown error") + "\\n\\nCheck your provider, model, API key and available quota in Settings." }]); }
+    } catch (error) { setMessages([...nextMessages, { role: "assistant", content: "I could not complete that request. " + (error instanceof Error ? error.message : "Unknown error") + "\n\nCheck your provider, model, API key and available quota in Settings." }]); }
     finally { setBusy(false); }
   }
   async function saveAllChanges() {
