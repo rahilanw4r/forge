@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, ChevronRight,
   Code2, Command, Copy, File, FileCode2, Folder, FolderOpen, Github, Globe2,
@@ -192,7 +192,7 @@ export default function Home() {
   );
 }
 
-function ChatMessages({ messages, busy, endRef }: { messages: ChatMessage[]; busy: boolean; endRef: React.RefObject<HTMLDivElement | null> }) {
+function ChatMessages({ messages, busy, endRef }: { messages: ChatMessage[]; busy: boolean; endRef: RefObject<HTMLDivElement | null> }) {
   if (messages.length === 0 && !busy) return null;
   return <div className="message-list">{messages.map((m, i) => <article key={i} className={m.role === "user" ? "message user-message" : "message assistant-message"}><div className="message-avatar">{m.role === "user" ? "Y" : <Sparkles size={14}/>}</div><div className="message-content"><div className="message-role">{m.role === "user" ? "You" : "Forge"}</div><div className="message-text">{m.content.split("```").map((part, index) => index % 2 === 1 ? <pre key={index}><code>{part.replace(/^\w+\n/, "")}</code></pre> : <span key={index}>{part}</span>)}</div></div></article>)}{busy && <div className="thinking"><span className="thinking-dot"/> Forge is thinking…</div>}<div ref={endRef}/></div>;
 }
