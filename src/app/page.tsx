@@ -26,6 +26,8 @@ const PROVIDERS: Provider[] = [
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type GitRepo = { id:number; full_name:string; name:string; private:boolean; default_branch:string };
 type GitFile = { path:string; sha:string; size:number };
+type ProjectFile = { path: string; sha: string; size: number; content: string };
+type PendingChange = { path: string; content: string; reason?: string };
 const starterFiles = [
   { name: "src", type: "folder" }, { name: "app.tsx", type: "file" },
   { name: "package.json", type: "file" }, { name: "README.md", type: "file" }
@@ -63,6 +65,9 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [notice, setNotice] = useState("");
   const [githubUser,setGithubUser]=useState<{login:string;avatar_url:string}|null>(null); const [repos,setRepos]=useState<GitRepo[]>([]); const [selectedRepo,setSelectedRepo]=useState<GitRepo|null>(null); const [repoTree,setRepoTree]=useState<GitFile[]>([]); const [fileDirty,setFileDirty]=useState(false); const [githubBusy,setGithubBusy]=useState(false); const [newRepoName,setNewRepoName]=useState(""); const [showNewRepo,setShowNewRepo]=useState(false);
+  const [projectFiles, setProjectFiles] = useState<ProjectFile[]>([]);
+  const [pendingChanges, setPendingChanges] = useState<PendingChange[]>([]);
+  const [contextLoading, setContextLoading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const currentProvider = useMemo(() => PROVIDERS.find(p => p.id === providerId) ?? PROVIDERS[0], [providerId]);
 
@@ -128,7 +133,7 @@ export default function Home() {
   useEffect(() => { const p=new URLSearchParams(window.location.search); if(p.get("github")==="connected")setNotice("GitHub connected. Select a repository."); if(p.get("github")==="oauth_error")setNotice("GitHub OAuth failed. Check app configuration."); if(p.has("github"))window.history.replaceState({},"",window.location.pathname); void refreshGitHub(); }, []);
 
   async function refreshGitHub(){try{const me=await fetch("/api/github/me");if(!me.ok)return;setGithubUser(await me.json());const q=await fetch("/api/github/repos");if(!q.ok)throw new Error("Could not load repositories.");setRepos(await q.json());}catch(e){setNotice(e instanceof Error?e.message:"GitHub connection failed.");}}
-  async function openRepository(repo:GitRepo){setGithubBusy(true);setSelectedRepo(repo);setActiveFile("");setCode("");setFileDirty(false);try{const q=await fetch(`/api/github/tree?repo=${encodeURIComponent(repo.full_name)}&branch=${encodeURIComponent(repo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not load repository.");setRepoTree(d.tree||[]);}catch(e){setNotice(e instanceof Error?e.message:"Could not open repository.");}finally{setGithubBusy(false);}}
+  async function openRepository(repo:GitRepo){setGithubBusy(true);setContextLoading(true);setSelectedRepo(repo);setActiveFile("");setCode("");setFileDirty(false);setProjectFiles([]);setPendingChanges([]);setMessages([]);try{const q=await fetch(`/api/github/tree?repo=${encodeURIComponent(repo.full_name)}&branch=${encodeURIComponent(repo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not load repository.");setRepoTree(d.tree||[]);const contextResponse=await fetch("/api/github/context",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:repo.full_name,branch:repo.default_branch})});const context=await contextResponse.json();if(!contextResponse.ok)throw new Error(context.error||"Could not index repository files.");setProjectFiles(context.files||[]);setNotice("Project indexed: "+context.includedFiles+" of "+context.totalFiles+" text files loaded for AI context"+(context.truncated?" (context limited)":"")+".");}catch(e){setNotice(e instanceof Error?e.message:"Could not open repository.");}finally{setGithubBusy(false);setContextLoading(false);}}
   async function openFile(file:GitFile){if(!selectedRepo)return;setGithubBusy(true);try{const q=await fetch(`/api/github/file?repo=${encodeURIComponent(selectedRepo.full_name)}&path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(selectedRepo.default_branch)}`);const d=await q.json();if(!q.ok)throw new Error(d.error||"Could not open file.");setActiveFile(file.path);setCode(d.content);setFileDirty(false);}catch(e){setNotice(e instanceof Error?e.message:"Could not open file.");}finally{setGithubBusy(false);}}
   async function saveActiveFile(){if(!selectedRepo||!activeFile||!fileDirty)return;setGithubBusy(true);try{const q=await fetch("/api/github/file",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({repo:selectedRepo.full_name,path:activeFile,branch:selectedRepo.default_branch,content:code})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Save failed.");setFileDirty(false);setNotice("Saved and committed to GitHub.");}catch(e){setNotice(e instanceof Error?e.message:"Save failed.");}finally{setGithubBusy(false);}}
   async function createRepository(){if(!newRepoName.trim())return;setGithubBusy(true);try{const q=await fetch("/api/github/repos",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:newRepoName,private:true})});const d=await q.json();if(!q.ok)throw new Error(d.error||"Creation failed.");const repo:GitRepo=d;setRepos(x=>[repo,...x]);setShowNewRepo(false);setNewRepoName("");await openRepository(repo);}catch(e){setNotice(e instanceof Error?e.message:"Could not create repository.");}finally{setGithubBusy(false);}}
@@ -149,42 +154,54 @@ export default function Home() {
     const value = text.trim();
     if (!value || busy) return;
     if (!apiKey.trim()) { setSettingsOpen(true); setNotice("Add an API key to start chatting."); return; }
+    if (selectedRepo && contextLoading) { setNotice("Wait for the project context to finish loading."); return; }
     const nextMessages: ChatMessage[] = [...messages, { role: "user", content: value }];
-    setMessages(nextMessages);
-    setPrompt("");
-    setBusy(true);
-    setNotice("");
+    setMessages(nextMessages); setPrompt(""); setBusy(true); setNotice("");
     try {
-      const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
+      const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\\/$/, "");
       if (!base) throw new Error("Add your API endpoint in settings.");
-      const systemPrompt = `You are Forge, an AI coding agent in a browser IDE. Active repository: ${selectedRepo?.full_name||"none"}. Active file: ${activeFile||"none"}.\nCurrent file contents:\n${activeFile?code:"(No file selected)"}\nWhen explicitly asked to modify the active file, return the COMPLETE replacement file in exactly one fenced code block with a language tag, followed by a concise summary. Forge applies that block to the central editor. Do not claim it is saved; the user must click Save.`;
-      let endpoint = `${base}/chat/completions`;
-      let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey.trim()}` };
+      const filesForPrompt = projectFiles.map(file => ({ path: file.path, content: file.path === activeFile && fileDirty ? code : file.content }));
+      const projectContext = selectedRepo ? filesForPrompt.map(file => "\\n--- FILE: " + file.path + " ---\\n" + file.content + "\\n--- END FILE ---").join("\\n") : "(No GitHub repository is connected.)";
+      const systemPrompt = [
+        "You are Forge, a repository-aware AI software engineering agent in a browser IDE. Behave like a careful senior engineer: inspect supplied files, trace dependencies, preserve conventions, and explain trade-offs. Never invent files or claim tests/builds were executed.",
+        "ACTIVE REPOSITORY: " + (selectedRepo?.full_name || "none"),
+        "BRANCH: " + (selectedRepo?.default_branch || "none"),
+        "ACTIVE EDITOR FILE: " + (activeFile || "none"),
+        "PROJECT INDEX: " + projectFiles.length + " text files loaded. The index may be partial; never assume omitted files do not exist.",
+        "PROJECT FILES:\\n" + projectContext,
+        "For questions and reviews, answer normally and reference exact file paths. For requested code changes, return one JSON object (optionally inside a json code fence) with schema: {\\"summary\\":\\"short explanation\\",\\"changes\\":[{\\"path\\":\\"existing/repository/file.ext\\",\\"content\\":\\"COMPLETE replacement contents\\",\\"reason\\":\\"why this file changes\\"}]}. Include every existing file needed for a coherent change. Do not return diffs or partial snippets. Only target paths in the supplied file index. If required files are missing, ask to load them. Do not use this schema for ordinary explanations. Forge stages changes for review; never claim they are saved. Prefer the smallest complete maintainable implementation and preserve unrelated code."
+      ].join("\\n\\n");
+      let endpoint = base + "/chat/completions";
+      let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: "Bearer " + apiKey.trim() };
       let body: Record<string, unknown>;
-      if (currentProvider.protocol === "gemini") {
-        endpoint = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-        headers = { "Content-Type": "application/json" };
-        body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) };
-      } else if (currentProvider.protocol === "anthropic") {
-        endpoint = `${base}/messages`;
-        headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
-        body = { model, max_tokens: 4096, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) };
-      } else {
-        body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages], stream: false };
-      }
-      const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || `Request failed (${response.status})`);
-      const answer = currentProvider.protocol === "gemini"
-        ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("")
-        : currentProvider.protocol === "anthropic"
-          ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("")
-          : data?.choices?.[0]?.message?.content;
+      if (currentProvider.protocol === "gemini") { endpoint = base + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey.trim()); headers = { "Content-Type": "application/json" }; body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) }; }
+      else if (currentProvider.protocol === "anthropic") { endpoint = base + "/messages"; headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; body = { model, max_tokens: 8192, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) }; }
+      else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages], stream: false }; }
+      const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) }); const data = await response.json();
+      if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || "Request failed (" + response.status + ")");
+      const answer = currentProvider.protocol === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") : currentProvider.protocol === "anthropic" ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("") : data?.choices?.[0]?.message?.content;
       if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
-      const answerText=typeof answer==="string"?answer:JSON.stringify(answer); const match=answerText.match(/```[\w.+-]*\n([\s\S]*?)\n```/); const applied=Boolean(match&&selectedRepo&&activeFile); if(applied){setCode(match![1]);setFileDirty(true);} const displayText=applied?answerText.replace(match![0],`\n\nApplied the complete replacement to ${activeFile} in the central editor. Review it and click Save to commit it to GitHub.`):answerText; setMessages([...nextMessages, { role: "assistant", content: displayText }]);
-    } catch (error) {
-      setMessages([...nextMessages, { role: "assistant", content: `I couldn't complete that request. ${error instanceof Error ? error.message : "Unknown error"}\n\nCheck your provider, model, API key and available quota in Settings.` }]);
-    } finally { setBusy(false); }
+      const answerText = typeof answer === "string" ? answer : JSON.stringify(answer);
+      const fence = String.fromCharCode(96).repeat(3); const jsonMatch = answerText.match(new RegExp(fence + "json\\\\s*([\\\\s\\\\S]*?)" + fence, "i"));
+      let parsed: { summary?: string; changes?: PendingChange[] } | null = null;
+      if (jsonMatch) { try { parsed = JSON.parse(jsonMatch[1]); } catch { throw new Error("The model returned an invalid change plan. Ask it to regenerate the changes."); } }
+      else if (answerText.trim().startsWith("{") && answerText.includes("\\"changes\\"")) { try { parsed = JSON.parse(answerText); } catch { /* Treat non-JSON prose as a normal answer. */ } }
+      if (parsed && Array.isArray(parsed.changes) && parsed.changes.length) {
+        const allowed = new Set(repoTree.map(file => file.path)); const safeChanges = parsed.changes.filter(change => change && typeof change.path === "string" && typeof change.content === "string" && allowed.has(change.path));
+        if (safeChanges.length !== parsed.changes.length) throw new Error("The plan included a file outside the loaded repository index. No changes were applied.");
+        setPendingChanges(safeChanges); const first = safeChanges.find(change => change.path === activeFile) || safeChanges[0]; setActiveFile(first.path); setCode(first.content); setFileDirty(true);
+        setMessages([...nextMessages, { role: "assistant", content: (parsed.summary || "I prepared a project change plan.") + "\\n\\nStaged " + safeChanges.length + " file change(s) for review. Nothing has been committed. Use Save all changes after reviewing." }]);
+      } else { setMessages([...nextMessages, { role: "assistant", content: answerText }]); }
+    } catch (error) { setMessages([...nextMessages, { role: "assistant", content: "I could not complete that request. " + (error instanceof Error ? error.message : "Unknown error") + "\\n\\nCheck your provider, model, API key and available quota in Settings." }]); }
+    finally { setBusy(false); }
+  }
+  async function saveAllChanges() {
+    if (!selectedRepo || pendingChanges.length === 0 || githubBusy) return;
+    setGithubBusy(true);
+    try { for (const change of pendingChanges) { const response = await fetch("/api/github/file", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo: selectedRepo.full_name, path: change.path, branch: selectedRepo.default_branch, content: change.content }) }); const result = await response.json(); if (!response.ok) throw new Error("Could not save " + change.path + ": " + (result.error || "GitHub rejected the update")); }
+      setPendingChanges([]); setFileDirty(false); setNotice("All staged files were committed to GitHub."); await openRepository(selectedRepo);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Some files could not be saved. Check GitHub before retrying."); }
+    finally { setGithubBusy(false); }
   }
   function startWorkspace() { setView("workspace"); }
   function copyCode() { navigator.clipboard?.writeText(code); setNotice("Code copied."); window.setTimeout(() => setNotice(""), 1600); }
@@ -239,7 +256,7 @@ export default function Home() {
               <div className="explorer-bottom"><span className="tiny-dot"/> Ready to build</div>
             </aside>}
             <section className="editor-pane">
-              <div className="editor-toolbar"><div className="tab"><FileCode2 size={14}/>{activeFile||"No file open"}{fileDirty?" •":""}</div><div className="editor-tools"><button title="Save to GitHub" onClick={()=>void saveActiveFile()} disabled={!fileDirty||githubBusy}><Save size={15}/></button><button title="Copy code" onClick={copyCode}><Copy size={15}/></button><button title="Toggle terminal" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/></button></div></div>
+              <div className="editor-toolbar"><div className="tab"><FileCode2 size={14}/>{activeFile||"No file open"}{fileDirty?" •":""}</div><div className="editor-tools">{pendingChanges.length>0&&<button className="top-link" onClick={()=>void saveAllChanges()} disabled={githubBusy} title="Save all staged project changes">{githubBusy?"Saving…":`Save all ${pendingChanges.length} changes`}</button>}<button title="Save to GitHub" onClick={()=>void saveActiveFile()} disabled={!fileDirty||githubBusy}><Save size={15}/></button><button title="Copy code" onClick={copyCode}><Copy size={15}/></button><button title="Toggle terminal" onClick={() => setShowTerminal(!showTerminal)}><Terminal size={15}/></button></div></div>
               <div className="code-area"><div className="line-numbers">{code.split("\n").map((_, i) => <span key={i}>{i + 1}</span>)}</div><textarea aria-label="Code editor" spellCheck={false} value={code} placeholder={selectedRepo?"Select a file from Explorer.":"Connect GitHub and open a repository."} onChange={e=>{setCode(e.target.value);setFileDirty(true);}} /></div>
               {showTerminal && <div className="terminal-panel"><div className="terminal-head"><span><Terminal size={14}/> TERMINAL</span><button onClick={() => setShowTerminal(false)}><X size={14}/></button></div><p className="terminal-muted">Forge browser workspace</p><p>› Code editing is ready.</p><p className="terminal-muted">› Secure project execution is not enabled in this starter build.</p></div>}
               <div className="editor-status"><span>{selectedRepo?.default_branch||"No repository"}{fileDirty?" • Unsaved":""}</span><span>{githubBusy?"Working…":"UTF-8"}</span></div>
