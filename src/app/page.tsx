@@ -11,13 +11,13 @@ import {
 type Provider = { id: string; name: string; base: string; models: string[]; hint: string; protocol?: "openai" | "gemini" | "anthropic" };
 const PROVIDERS: Provider[] = [
   { id: "openai", name: "OpenAI / ChatGPT", base: "https://api.openai.com/v1", models: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini"], hint: "platform.openai.com/api-keys" },
-  { id: "google", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: "gemini", models: ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-2.5-pro", "gemini-2.5-flash"], hint: "aistudio.google.com/app/apikey" },
+  { id: "google", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: "gemini", models: ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro"], hint: "aistudio.google.com/app/apikey" },
   { id: "anthropic", name: "Anthropic Claude", base: "https://api.anthropic.com/v1", protocol: "anthropic", models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"], hint: "console.anthropic.com/settings/keys" },
   { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", models: ["openai/gpt-6.2-astra", "google/gemini-3.8-flash", "anthropic/claude-sonnet-4-5", "deepseek/deepseek-chat"], hint: "openrouter.ai/keys" },
   { id: "xai", name: "xAI Grok", base: "https://api.x.ai/v1", models: ["grok-4", "grok-3", "grok-3-mini"], hint: "console.x.ai" },
-  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b"], hint: "console.groq.com/keys" },
-  { id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-reasoner"], hint: "platform.deepseek.com/api_keys" },
-  { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "mistral-large-latest", "codestral-latest"], hint: "console.mistral.ai/api-keys" },
+  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"], hint: "console.groq.com/keys" },
+  { id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", models: ["deepseek-flash", "deepseek-v4-pro"], hint: "platform.deepseek.com/api_keys" },
+  { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", models: ["mistral-small-4", "mistral-large-4"], hint: "console.mistral.ai/api-keys" },
   { id: "together", name: "Together AI", base: "https://api.together.xyz/v1", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3"], hint: "api.together.ai/settings/api-keys" },
   { id: "fireworks", name: "Fireworks AI", base: "https://api.fireworks.ai/inference/v1", models: ["accounts/fireworks/models/llama-v3p3-70b-instruct"], hint: "fireworks.ai/account/api-keys" },
   { id: "cerebras", name: "Cerebras", base: "https://api.cerebras.ai/v1", models: ["llama-3.3-70b", "gpt-oss-120b"], hint: "cloud.cerebras.ai" },
@@ -49,7 +49,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [providerId, setProviderId] = useState("openrouter");
-  const [model, setModel] = useState("deepseek/deepseek-chat");
+  const [model, setModel] = useState("deepseek-flash");
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogStatus, setCatalogStatus] = useState("");
@@ -81,7 +81,7 @@ export default function Home() {
       if (raw) {
         const data = JSON.parse(raw);
         setProviderId(data.providerId || "openrouter");
-        setModel(data.model === "google/gemini-2.0-flash-exp:free" || data.model === "openai/gpt-6-luna" || !data.model ? "deepseek/deepseek-chat" : data.model);
+        setModel(data.model === "google/gemini-2.0-flash-exp:free" || data.model === "openai/gpt-6-luna" || data.model === "deepseek-chat" || !data.model ? "deepseek-flash" : data.model);
         setApiKey(data.apiKey || "");
         setCustomBase(data.customBase || "");
       }
@@ -189,7 +189,7 @@ export default function Home() {
         for (const term of terms) { if (path.includes(term)) score += 30; if (file.content.toLowerCase().includes(term)) score += 2; }
         return { ...file, score };
       }).sort((a,b)=>b.score-a.score);
-      const MAX_CONTEXT_CHARS = 9000;
+      const MAX_CONTEXT_CHARS = 7500;
       const selectedFiles: typeof rankedFiles = [];
       let usedChars = 0;
       for (const file of rankedFiles) {
@@ -207,15 +207,15 @@ export default function Home() {
         "BRANCH: " + (selectedRepo?.default_branch || "none"),
         "ACTIVE EDITOR FILE: " + (activeFile || "none"),
         "PROJECT INDEX: " + projectFiles.length + " text files loaded. The index may be partial; never assume omitted files do not exist.",
-        "REPOSITORY FILE TREE (first 100 paths):\n" + repoTree.slice(0,100).map(file => file.path).join("\n") + "\n\nSELECTED PROJECT FILE CONTENTS (" + selectedFiles.length + " files, " + usedChars + " characters; relevant files are selected by prompt and active editor):\n" + projectContext,
+        "REPOSITORY FILE TREE (first 100 paths):\n" + repoTree.slice(0,60).map(file => file.path).join("\n") + "\n\nSELECTED PROJECT FILE CONTENTS (" + selectedFiles.length + " files, " + usedChars + " characters; relevant files are selected by prompt and active editor):\n" + projectContext,
         "For questions and reviews, answer normally and reference exact file paths. For requested code changes, return one JSON object (optionally inside a json code fence) with schema: {\"summary\":\"short explanation\",\"changes\":[{\"path\":\"existing/repository/file.ext\",\"content\":\"COMPLETE replacement contents\",\"reason\":\"why this file changes\"}]}. Include every existing file needed for a coherent change. Do not return diffs or partial snippets. Existing paths must be in the supplied index. New files may be proposed when genuinely needed, but never overwrite secrets or generated/vendor directories. If an existing required file is missing, ask the user to load it. Do not use this schema for ordinary explanations. Forge stages changes for review; never claim they are saved. Prefer the smallest complete maintainable implementation and preserve unrelated code."
       ].join("\n\n");
       let endpoint = base + "/chat/completions";
       let headers: Record<string, string> = { "Content-Type": "application/json", Authorization: "Bearer " + apiKey.trim() };
       let body: Record<string, unknown>;
-      if (currentProvider.protocol === "gemini") { endpoint = base + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey.trim()); headers = { "Content-Type": "application/json" }; body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) }; }
-      else if (currentProvider.protocol === "anthropic") { endpoint = base + "/messages"; headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; body = { model, max_tokens: 8192, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) }; }
-      else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages.slice(-6).map(message => ({ ...message, content: message.content.slice(0, 2400) }))], stream: false }; }
+      if (currentProvider.protocol === "gemini") { endpoint = base + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey.trim()); headers = { "Content-Type": "application/json" }; body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: nextMessages.slice(-4).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content.slice(0, 1200) }] })), generationConfig: { maxOutputTokens: 3072 } }; }
+      else if (currentProvider.protocol === "anthropic") { endpoint = base + "/messages"; headers = { "Content-Type": "application/json", "x-api-key": apiKey.trim(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; body = { model, max_tokens: 3072, system: systemPrompt, messages: nextMessages.map(m => ({ role: m.role, content: m.content })) }; }
+      else { body = { model, messages: [{ role: "system", content: systemPrompt }, ...nextMessages.slice(-4).map(message => ({ ...message, content: message.content.slice(0, 1200) }))], stream: false, max_tokens: 3072 }; }
       const response = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) }); const data = await response.json();
       if (!response.ok) throw new Error(data?.error?.message || data?.message || data?.error || "Request failed (" + response.status + ")");
       const answer = currentProvider.protocol === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") : currentProvider.protocol === "anthropic" ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("") : data?.choices?.[0]?.message?.content;
