@@ -181,7 +181,7 @@ export default function Home() {
           ? data?.content?.filter((p: { type?: string }) => p.type === "text").map((p: { text?: string }) => p.text || "").join("")
           : data?.choices?.[0]?.message?.content;
       if (!answer) throw new Error("The provider returned an empty response. Check that the selected model supports text chat.");
-      const answerText=typeof answer==="string"?answer:JSON.stringify(answer); const match=answerText.match(/```[\w.+-]*\n([\s\S]*?)\n```/); if(match&&selectedRepo&&activeFile){setCode(match[1]);setFileDirty(true);} setMessages([...nextMessages, { role: "assistant", content: answerText }]);
+      const answerText=typeof answer==="string"?answer:JSON.stringify(answer); const match=answerText.match(/```[\w.+-]*\n([\s\S]*?)\n```/); const applied=Boolean(match&&selectedRepo&&activeFile); if(applied){setCode(match![1]);setFileDirty(true);} const displayText=applied?answerText.replace(match![0],`\n\nApplied the complete replacement to ${activeFile} in the central editor. Review it and click Save to commit it to GitHub.`):answerText; setMessages([...nextMessages, { role: "assistant", content: displayText }]);
     } catch (error) {
       setMessages([...nextMessages, { role: "assistant", content: `I couldn't complete that request. ${error instanceof Error ? error.message : "Unknown error"}\n\nCheck your provider, model, API key and available quota in Settings.` }]);
     } finally { setBusy(false); }
