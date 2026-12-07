@@ -44,7 +44,9 @@ export default function Home() {
   const [view, setView] = useState<"home" | "workspace">("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [providerId, setProviderId] = useState("openrouter");
-  const [model, setModel] = useState("google/gemini-2.0-flash-exp:free");
+  const [model, setModel] = useState("openai/gpt-6-luna");
+  const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [customBase, setCustomBase] = useState("");
   const [saved, setSaved] = useState(false);
@@ -65,12 +67,36 @@ export default function Home() {
       if (raw) {
         const data = JSON.parse(raw);
         setProviderId(data.providerId || "openrouter");
-        setModel(data.model || "google/gemini-2.0-flash-exp:free");
+        setModel(data.model === "google/gemini-2.0-flash-exp:free" || !data.model ? "openai/gpt-6-luna" : data.model);
         setApiKey(data.apiKey || "");
         setCustomBase(data.customBase || "");
       }
     } catch { /* Ignore invalid local settings. */ }
   }, []);
+  useEffect(() => {
+    if (providerId !== "openrouter" || !settingsOpen) return;
+    let cancelled = false;
+    setCatalogLoading(true);
+    fetch("https://openrouter.ai/api/v1/models")
+      .then(async response => {
+        if (!response.ok) throw new Error(`Model catalogue unavailable (${response.status})`);
+        return response.json();
+      })
+      .then(data => {
+        if (cancelled) return;
+        const ids = (data?.data ?? [])
+          .filter((item: { id?: string; architecture?: { output_modalities?: string[] } }) =>
+            typeof item.id === "string" && (!item.architecture?.output_modalities || item.architecture.output_modalities.includes("text")))
+          .map((item: { id: string }) => item.id);
+        setOpenRouterModels(ids);
+        if (ids.length && !ids.includes(model)) {
+          setModel(ids.includes("openai/gpt-6-luna") ? "openai/gpt-6-luna" : ids[0]);
+        }
+      })
+      .catch(() => { if (!cancelled) setNotice("Could not refresh OpenRouter models. You can still enter a model ID manually."); })
+      .finally(() => { if (!cancelled) setCatalogLoading(false); });
+    return () => { cancelled = true; };
+  }, [providerId, settingsOpen]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
   function saveSettings() {
@@ -196,7 +222,7 @@ export default function Home() {
         <div className="modal-header"><div><span className="modal-kicker">PREFERENCES</span><h2 id="settings-title">Model settings</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close"><X size={18}/></button></div>
         <p className="modal-description">Connect a provider using your own API key. Forge never sends your key to its own server.</p>
         <label className="field-label" htmlFor="provider">AI provider</label><div className="select-wrap"><select id="provider" value={providerId} onChange={e => chooseProvider(e.target.value)}>{PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></div>
-        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{currentProvider.models.map(m => <option key={m} value={m}/>)}</datalist>
+        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{(providerId === "openrouter" && openRouterModels.length ? openRouterModels : currentProvider.models).map(m => <option key={m} value={m}/>)}</datalist>{providerId === "openrouter" && <p className="field-hint">{catalogLoading ? "Refreshing live OpenRouter model catalogue…" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
         {providerId === "custom" && <><label className="field-label" htmlFor="endpoint">API base URL</label><input id="endpoint" className="field-input" value={customBase} onChange={e => setCustomBase(e.target.value)} placeholder="https://your-provider.com/v1"/></>}
         <label className="field-label" htmlFor="api-key">API key</label><input id="api-key" className="field-input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Paste your API key"/>
         <div className="key-note"><ShieldCheck size={16}/><span>Stored locally in this browser only. Anyone with access to this browser profile may be able to use it. Avoid shared devices.</span></div>
