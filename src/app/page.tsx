@@ -115,9 +115,9 @@ export default function Home() {
         }
         const data = await response.json();
         const items = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
-        const ids: string[] = items.filter((item: { id?: string; name?: string; supportedGenerationMethods?: string[]; architecture?: { output_modalities?: string[] }; type?: string; object?: string }) => {
+        const ids: string[] = items.filter((item: { id?: string; name?: string; supportedGenerationMethods?: string[]; architecture?: { output_modalities?: string[] }; type?: string; object?: string; active?: boolean; deprecated?: boolean }) => {
           const id = item.id || item.name;
-          if (typeof id !== "string") return false;
+          if (typeof id !== "string" || item.active === false || item.deprecated === true) return false;
           if (providerId === "google") return (item.supportedGenerationMethods || []).includes("generateContent");
           if (providerId === "openrouter") return !item.architecture?.output_modalities || item.architecture.output_modalities.includes("text");
           if (item.type && /embedding|rerank|moderation|image|audio|speech|transcription/i.test(item.type)) return false;
