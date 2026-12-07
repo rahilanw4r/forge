@@ -15,7 +15,7 @@ const PROVIDERS: Provider[] = [
   { id: "anthropic", name: "Anthropic Claude", base: "https://api.anthropic.com/v1", protocol: "anthropic", models: ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"], hint: "console.anthropic.com/settings/keys" },
   { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", models: ["openai/gpt-6.2-astra", "google/gemini-3.8-flash", "anthropic/claude-sonnet-4-5", "deepseek/deepseek-chat"], hint: "openrouter.ai/keys" },
   { id: "xai", name: "xAI Grok", base: "https://api.x.ai/v1", models: ["grok-4", "grok-3", "grok-3-mini"], hint: "console.x.ai" },
-  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen-qwq-32b"], hint: "console.groq.com/keys" },
+  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b"], hint: "console.groq.com/keys" },
   { id: "deepseek", name: "DeepSeek", base: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-reasoner"], hint: "platform.deepseek.com/api_keys" },
   { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "mistral-large-latest", "codestral-latest"], hint: "console.mistral.ai/api-keys" },
   { id: "together", name: "Together AI", base: "https://api.together.xyz/v1", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3"], hint: "api.together.ai/settings/api-keys" },
@@ -46,6 +46,7 @@ export default function Home() {
   const [providerId, setProviderId] = useState("openrouter");
   const [model, setModel] = useState("openai/gpt-6-luna");
   const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
+  const [groqModels, setGroqModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [customBase, setCustomBase] = useState("");
@@ -74,6 +75,24 @@ export default function Home() {
     } catch { /* Ignore invalid local settings. */ }
   }, []);
   useEffect(() => {
+    if (providerId === "groq" && settingsOpen && apiKey.trim()) {
+      let cancelled = false;
+      setCatalogLoading(true);
+      fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${apiKey.trim()}` } })
+        .then(async response => {
+          if (!response.ok) throw new Error(`Groq model catalogue unavailable (${response.status})`);
+          return response.json();
+        })
+        .then(data => {
+          if (cancelled) return;
+          const ids = (data?.data ?? []).filter((item: { id?: string; active?: boolean }) => typeof item.id === "string" && item.active !== false).map((item: { id: string }) => item.id);
+          setGroqModels(ids);
+          if (ids.length && !ids.includes(model)) setModel(ids.includes("openai/gpt-oss-120b") ? "openai/gpt-oss-120b" : ids[0]);
+        })
+        .catch(() => { if (!cancelled) setNotice("Could not load Groq models. Check the API key, or enter an exact model ID manually."); })
+        .finally(() => { if (!cancelled) setCatalogLoading(false); });
+      return () => { cancelled = true; };
+    }
     if (providerId !== "openrouter" || !settingsOpen) return;
     let cancelled = false;
     setCatalogLoading(true);
@@ -96,7 +115,7 @@ export default function Home() {
       .catch(() => { if (!cancelled) setNotice("Could not refresh OpenRouter models. You can still enter a model ID manually."); })
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => { cancelled = true; };
-  }, [providerId, settingsOpen]);
+  }, [providerId, settingsOpen, apiKey]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
   function saveSettings() {
@@ -222,7 +241,7 @@ export default function Home() {
         <div className="modal-header"><div><span className="modal-kicker">PREFERENCES</span><h2 id="settings-title">Model settings</h2></div><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close"><X size={18}/></button></div>
         <p className="modal-description">Connect a provider using your own API key. Forge never sends your key to its own server.</p>
         <label className="field-label" htmlFor="provider">AI provider</label><div className="select-wrap"><select id="provider" value={providerId} onChange={e => chooseProvider(e.target.value)}>{PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown size={15}/></div>
-        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{(providerId === "openrouter" && openRouterModels.length ? openRouterModels : currentProvider.models).map(m => <option key={m} value={m}/>)}</datalist>{providerId === "openrouter" && <p className="field-hint">{catalogLoading ? "Refreshing live OpenRouter model catalogue…" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
+        <label className="field-label" htmlFor="model">Model</label><input id="model" className="field-input" list="forge-model-options" value={model} onChange={e => setModel(e.target.value)} placeholder="Choose or type an exact model ID"/><datalist id="forge-model-options">{(providerId === "openrouter" && openRouterModels.length ? openRouterModels : providerId === "groq" && groqModels.length ? groqModels : currentProvider.models).map(m => <option key={m} value={m}/>)}</datalist>{(providerId === "openrouter" || providerId === "groq") && <p className="field-hint">{catalogLoading ? `Refreshing live ${currentProvider.name} model catalogue…` : providerId === "groq" ? groqModels.length ? `${groqModels.length} models available · Live Groq account catalogue` : apiKey.trim() ? "Could not load live models · Suggested fallback: openai/gpt-oss-120b" : "Add your Groq API key to load the models available to your account" : openRouterModels.length ? `${openRouterModels.length} text models available · Live catalogue` : "Suggested models · You can enter any exact OpenRouter model ID"}</p>}
         {providerId === "custom" && <><label className="field-label" htmlFor="endpoint">API base URL</label><input id="endpoint" className="field-input" value={customBase} onChange={e => setCustomBase(e.target.value)} placeholder="https://your-provider.com/v1"/></>}
         <label className="field-label" htmlFor="api-key">API key</label><input id="api-key" className="field-input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="Paste your API key"/>
         <div className="key-note"><ShieldCheck size={16}/><span>Stored locally in this browser only. Anyone with access to this browser profile may be able to use it. Avoid shared devices.</span></div>
