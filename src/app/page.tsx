@@ -5,7 +5,7 @@ import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Check, ChevronDown, ChevronRight,
   Code2, Command, Copy, File, FileCode2, Folder, FolderOpen, Github, Globe2,
   LoaderCircle, Menu, MessageSquare, MoreHorizontal, PanelLeftClose, Plus,
-  Settings2, ShieldCheck, Sparkles, Sun, Moon, Terminal, X, Zap
+  Settings2, ShieldCheck, Sparkles, Sun, Moon, Terminal, X, Zap, Save, RefreshCw
 } from "lucide-react";
 
 type Provider = { id: string; name: string; base: string; models: string[]; hint: string; protocol?: "openai" | "gemini" | "anthropic" };
@@ -230,9 +230,7 @@ export default function Home() {
           <div className="workbench">
             {sidebarOpen && <aside className="explorer">
               <div className="pane-heading"><span>EXPLORER</span><MoreHorizontal size={16}/></div>
-              <div className="project-tree"><div className="tree-root"><ChevronDown size={13}/><FolderOpen size={15}/> MY-PROJECT</div>
-                {starterFiles.map(file => <button key={file.name} className={activeFile === file.name ? "tree-item selected" : "tree-item"} onClick={() => file.type === "file" && setActiveFile(file.name)}>{file.type === "folder" ? <Folder size={14}/> : <FileCode2 size={14}/>} {file.name}</button>)}
-              </div>
+              <div className="project-tree"><div className="tree-root"><ChevronDown size={13}/><FolderOpen size={15}/> {selectedRepo?.name.toUpperCase()||"NO REPOSITORY"}</div>{!selectedRepo&&<p className="tree-empty">Connect GitHub and select a repository to load its files.</p>}{repoTree.map(file=><button key={file.path} className={activeFile===file.path?"tree-item selected":"tree-item"} onClick={()=>void openFile(file)} title={file.path}><FileCode2 size={14}/><span>{file.path}</span></button>)}</div>
               <div className="explorer-bottom"><span className="tiny-dot"/> Ready to build</div>
             </aside>}
             <section className="editor-pane">
