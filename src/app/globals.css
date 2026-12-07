@@ -37,3 +37,26 @@
 .app-shell[data-theme="dark"] .key-note{background:#222630;color:#b6bdc9}
 .app-shell[data-theme="dark"] .toast{background:#e8eaf0;color:#17191e}
 .app-shell[data-theme="dark"] .send-button:hover,.app-shell[data-theme="dark"] .primary-button:hover{background:#cbd1dc}
+
+/* GitHub workspace controls */
+.github-user{font-size:11px;color:var(--muted);padding:0 7px}
+.repo-select{height:30px;max-width:190px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font-size:11px;padding:0 8px}
+.tree-empty{font-size:10px;line-height:1.5;color:var(--muted);padding:8px 10px}
+.tree-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-item{padding-left:14px}
+.model-manual{margin-top:8px}
+.app-shell[data-theme="dark"] .repo-select{background:#17191e;color:#e7eaf0;border-color:#363b46}
+.app-shell[data-theme="dark"] .tree-empty{color:#858c99}
+.app-shell[data-theme="dark"] .home-layout,.app-shell[data-theme="dark"] .workspace-layout{background:var(--bg);color:var(--text)}
+.app-shell[data-theme="dark"] .topbar{background:var(--bg)}
+.app-shell[data-theme="dark"] .workspace-topbar{background:#14161b}
+@media(max-width:680px){
+  .workspace-layout{height:100dvh;overflow:hidden}
+  .workbench{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(180px,42%) minmax(260px,1fr);overflow:auto}
+  .explorer{display:none}
+  .editor-pane{display:flex;min-height:180px;grid-row:1}
+  .assistant-pane{display:flex;width:100%;min-height:260px;grid-row:2;border-left:0;border-top:1px solid var(--line)}
+  .workspace-topbar{gap:5px}
+  .workspace-actions{gap:0}
+  .repo-select{max-width:115px}
+}
