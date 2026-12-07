@@ -24,7 +24,7 @@ export async function consumeOAuthState(state: string) {
   const jar = await cookies();
   const expected = jar.get(STATE_COOKIE)?.value;
   jar.delete(STATE_COOKIE);
-  return Boolean(expected && state && timingSafeEqual(Buffer.from(expected), Buffer.from(state)));
+  if (!expected || !state) return false;\n  const a = Buffer.from(expected); const b = Buffer.from(state);\n  return a.length === b.length && timingSafeEqual(a, b);
 }
 export async function setGitHubSession(token: string) {
   const payload = Buffer.from(JSON.stringify({ token, exp: Date.now() + SESSION_AGE * 1000 })).toString("base64url");
