@@ -89,13 +89,14 @@ export default function Home() {
   }, []);
   useEffect(() => {
     if (!settingsOpen || !apiKey.trim()) return;
+    const provider = PROVIDERS.find(item => item.id === providerId) ?? PROVIDERS[0];
     let cancelled = false;
     const controller = new AbortController();
     async function loadModels() {
       setCatalogLoading(true);
       setCatalogStatus("Checking models available to your API key…");
       try {
-        const base = (providerId === "custom" ? customBase : currentProvider.base).replace(/\/$/, "");
+        const base = (providerId === "custom" ? customBase : provider.base).replace(/\/$/, "");
         let url = base + "/models";
         const headers: Record<string, string> = {};
         if (providerId === "google") {
@@ -127,11 +128,9 @@ export default function Home() {
         if (cancelled) return;
         setAvailableModels(unique);
         if (unique.length) {
-          if (!unique.includes(model)) {
-            const preferred = currentProvider.models.find(candidate => unique.includes(candidate));
-            setModel(preferred || unique.find(id => /flash|mini|small|instant/i.test(id)) || unique[0]);
-          }
-          setCatalogStatus(unique.length + " models returned by " + currentProvider.name + ". Availability is key/account-specific.");
+          const preferred = provider.models.find(candidate => unique.includes(candidate));
+          setModel(current => unique.includes(current) ? current : preferred || unique.find(id => /flash|mini|small|instant/i.test(id)) || unique[0]);
+          setCatalogStatus(unique.length + " models returned by " + provider.name + ". Availability is key/account-specific.");
         } else {
           setCatalogStatus("The provider returned no chat models. Enter a model ID manually.");
         }
