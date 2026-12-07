@@ -49,7 +49,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [providerId, setProviderId] = useState("openrouter");
-  const [model, setModel] = useState("deepseek-flash");
+  const [model, setModel] = useState("openai/gpt-6.2-sol");
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogStatus, setCatalogStatus] = useState("");
@@ -81,7 +81,7 @@ export default function Home() {
       if (raw) {
         const data = JSON.parse(raw);
         setProviderId(data.providerId || "openrouter");
-        setModel(data.model === "google/gemini-2.0-flash-exp:free" || data.model === "openai/gpt-6-luna" || data.model === "deepseek-chat" || !data.model ? "deepseek-flash" : data.model);
+        setModel(data.model === "google/gemini-2.0-flash-exp:free" || data.model === "openai/gpt-6-luna" || data.model === "deepseek-chat" || !data.model ? "openai/gpt-6.2-sol" : data.model);
         setApiKey(data.apiKey || "");
         setCustomBase(data.customBase || "");
       }
