@@ -52,3 +52,7 @@ Netlify should use the Next.js runtime with `npm run build`. Do not set the publ
 ## License
 
 MIT
+
+---
+
+<p align="center">Built by <a href="https://github.com/rahilanw4r">Rahil Anwar</a> · <a href="https://github.com/rahilanw4r?tab=repositories">More projects</a></p>
