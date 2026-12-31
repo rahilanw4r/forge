@@ -1,6 +1,24 @@
-# Forge
+<h1 align="center"><img src=".github/assets/header.svg" width="100%" alt="Forge: An AI coding workspace in the browser" /></h1>
 
 Forge is a browser-based AI coding workspace designed around a central code editor, repository explorer, and assistant panel.
+
+## Start here
+
+**Use it**
+
+Run it locally or deploy your own copy.
+
+**Get the code**
+
+```bash
+git clone https://github.com/rahilanw4r/forge.git
+cd forge
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open http://localhost:3000. Needs Node.js 20.9 or newer.
 
 ## Current implementation
 
@@ -53,6 +71,4 @@ Netlify should use the Next.js runtime with `npm run build`. Do not set the publ
 
 MIT
 
----
-
-<p align="center">Built by <a href="https://github.com/rahilanw4r">Rahil Anwar</a> · <a href="https://github.com/rahilanw4r?tab=repositories">More projects</a></p>
+<p align="center"><img src=".github/assets/footer.svg" width="100%" alt="Made by Rahil Anwar" /></p>
